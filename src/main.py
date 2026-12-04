@@ -1,6 +1,7 @@
 
 from connect import connection
 from member import Member
+from admin import Admin
 
 
 def main():
@@ -13,9 +14,11 @@ def main():
 
             choice = input("\nChoose an option: ")
             if choice == "1":
-                member = login_ui()
-                if member:
-                    member_menu(member)
+                user = login_ui()
+                if type(user) is Member:
+                    member_menu(user)
+                if type(user) is Admin:
+                    admin_menu(user)
             elif choice == "2":
                 member = register_ui()
                 if member:
@@ -28,7 +31,6 @@ def main():
     finally:
         connection.close()
 
-
 def member_menu(member):
     while True:
         print("\n========== MEMBER MENU ==========")
@@ -37,7 +39,9 @@ def member_menu(member):
         print("3. Add Fitness Goal")
         print("4. Add Health Metrics")
         print("5. View Health History")
-        print("6. Logout")
+        print("6. Register for Group Class" )
+        print("7. Book a Personal Session")
+        print("8. Logout")
 
         choice = input("\nChoose an option: ")
         if choice == "1":
@@ -51,11 +55,32 @@ def member_menu(member):
         elif choice == "5":
             health_history_ui(member)
         elif choice == "6":
+            group_class_registration_ui(member)
+        elif choice == "7":
+            personal_session_booking_ui(member)
+        elif choice == "8":
             print("Logging out...")
             break
         else:
             print("Invalid choice. Try again.")
 
+def admin_menu(admin):
+    while True:
+        print("\n========== ADMIN MENU ==========")
+        print("1. Define new Group Class Booking")
+        print("2. Modify Personal Session Room Booking")
+        print("3. Billing")
+        print("4. Logout")
+
+        choice = input("\nChoose an option: ")
+        if choice == "1":
+            group_class_booking_ui(admin)
+        if choice == "2":
+            modify_personal_session_room_booking_ui(admin)
+        if choice == "3":
+            print("billing...")
+        if choice == "4":
+            return
 
 def register_ui():
     print("\n--- MEMBER REGISTRATION ---")
@@ -75,8 +100,23 @@ def register_ui():
         print(f"\nRegistration failed: {e}")
         return None
 
-
 def login_ui():
+    print("\n========== FITNESS SYSTEM ==========")
+    print("1. Login as Member")
+    print("2. Login as Trainer")
+    print("3. Login as Administrator")
+
+    choice = input("\nChoose an option: ")
+    if choice == "1":
+        return member_login_ui()
+    elif choice == "2":
+        return trainer_login_ui()
+    elif choice == "3":
+        return admin_login_ui()
+    else:
+        print("Invalid choice. Try again.")
+
+def member_login_ui():
     print("\n--- MEMBER LOGIN ---")
     email = input("Email: ")
     member = Member.login(email)
@@ -88,6 +128,22 @@ def login_ui():
     print("\nInvalid email or password.")
     return None
 
+def trainer_login_ui():
+    print("\n--- TRAINER LOGIN ---")
+    return None
+
+def admin_login_ui():
+    print("\n--- ADMIN LOGIN ---")
+    first = input("First name: ")
+    last = input("Last name: ")   
+    admin = Admin.login(first, last)
+
+    if admin:
+        print(f"\nWelcome back, {admin.first_name}!")
+        return admin
+
+    print("\nInvalid first name or last name.")
+    return None
 
 def profile_ui(member):
     print("\n--- UPDATE PROFILE ---")
@@ -104,7 +160,6 @@ def profile_ui(member):
     except Exception as e:
         print(f"Profile update failed: {e}")
 
-
 def goal_ui(member):
     print("\n--- ADD FITNESS GOAL ---")
     goal_type = input("Goal type (e.g. Target Weight): ")
@@ -115,7 +170,6 @@ def goal_ui(member):
         print("Fitness goal added successfully!")
     except Exception as e:
         print(f"Could not add goal: {e}")
-
 
 def health_ui(member):
     print("\n--- ADD HEALTH METRICS ---")
@@ -135,7 +189,6 @@ def health_ui(member):
     except Exception as e:
         print(f"Could not save health metrics: {e}")
 
-
 def health_history_ui(member):
     print("\n--- HEALTH HISTORY ---")
 
@@ -152,6 +205,157 @@ def health_history_ui(member):
         print(f"Weight: {weight}")
         print(f"Heart Rate: {heart_rate}")
         print(f"Blood Pressure: {bp}")
+
+def group_class_registration_ui(member):
+    print("\n--- GROUP CLASS SIGNUP ---")
+
+    classes = member.get_available_classes()
+    
+    if classes:
+        for i, (class_id, name, date, start, end, capacity) in enumerate(classes, start = 1):
+            print(f"{i}. {name} | {date} | {start} - {end} | Capacity: {capacity}")
+
+        back_option = len(classes) + 1
+        print(f"{back_option}. Return to Menu.")
+        
+        choice = input("\nChoose an option: ").strip()
+        if not choice.isdigit():
+            print("Invalid choice. Please enter a number.")
+            return
+        choice = int(choice)
+
+        if 1 <= choice <= len(classes):
+            class_id, name, *_ = classes[choice - 1]
+            result = member.add_class(class_id)
+            if result == "added":
+                print(f"Added {name}!")
+            elif result == "full":
+                print(f"Sorry, {name} is full.")
+            else:
+                print(f"You're already registered for {name}.")
+        elif choice == back_option:
+            print("Returning to Menu...")
+        else:
+            print("Invalid choice.")
+    else:
+        print("No upcoming sessions.")
+
+    print("\n======================================")  
+
+def group_class_booking_ui(admin):
+    print("\n========== GROUP CLASS BOOKING FORM ==========")
+
+    name = input("Class Name: ")
+
+    print("\n--- SELECT TRAINER ---")
+    trainers =  admin.get_trainers()
+    for i, (trainer_id, first, last) in enumerate(trainers, start=1):
+        print(f"{i}. {first} {last}")
+    choice = input("Choose a trainer: ")
+    if not choice.isdigit() or not 1 <= int(choice) <= len(trainers):
+        print("Invalid choice.")
+        return
+    trainer_id = trainers[int(choice) - 1][0]
+
+    print("\n--- SELECT ROOM ---")
+    rooms =  admin.get_rooms()
+    for i, (room_id, room_name) in enumerate(rooms, start=1):
+        print(f"{i}. {room_name}")
+    choice = input("Choose a room: ")
+    if not choice.isdigit() or not 1 <= int(choice) <= len(rooms):
+        print("Invalid choice.")
+        return
+    room_id = rooms[int(choice) - 1][0]
+    
+    capacity = int(input("Capacity: "))
+    date = input("Date (YYYY-MM-DD): ")
+    start_time = input("Start Time: ")
+    end_time = input("End Time: ")
+
+    try:
+        class_id = admin.add_group_class_booking(name, trainer_id, room_id, capacity, date, start_time, end_time)
+        if class_id is not None:
+            print(f"Group Class {name} successfully created!")
+        else:
+            print("Group Class Booking Failed.")
+        return admin
+    except Exception as e:
+        print(f"Group Class Booking Error: {e}")
+        return None
+
+def personal_session_booking_ui(member):
+
+    print("\n========== PERSONAL SESSION BOOKING FORM ==========")
+
+    print("\n--- SELECT TRAINER ---")
+    trainers =  member.get_trainers()
+    for i, (trainer_id, first, last) in enumerate(trainers, start=1):
+        print(f"{i}. {first} {last}")
+    choice = input("Choose a trainer: ")
+    if not choice.isdigit() or not 1 <= int(choice) <= len(trainers):
+        print("Invalid choice.")
+        return
+    trainer_id = trainers[int(choice) - 1][0]
+    
+    date = input("Date (YYYY-MM-DD): ")
+    start_time = input("Start Time: ")
+    end_time = input("End Time: ")
+
+    try:
+        session_id = member.add_personal_session_booking(trainer_id, date, start_time, end_time)
+        if session_id is not None:
+            print("Personal Session successfully created!")
+        else:
+            print("Personal Session Booking Failed.")
+        return member
+    except Exception as e:
+        print(f"Personal Session Booking Error: {e}")
+        return None
+
+def modify_personal_session_room_booking_ui(admin):
+
+    print("\n========== MODIFY PERSONAL SESSION ROOM BOOKING FORM ==========")
+
+    print("\n--- SELECT MEMBER ---")
+    members =  admin.get_members()
+    for i, (trainer_id, first, last) in enumerate(members, start=1):
+        print(f"{i}. {first} {last}")
+    choice = input("Choose a member: ")
+    if not choice.isdigit() or not 1 <= int(choice) <= len(members):
+        print("Invalid choice.")
+        return
+    member_id = members[int(choice) - 1][0]
+
+    print("\n--- SELECT PERSONAL SESSION ---")
+    personal_sessions =  admin.get_personal_sessions(member_id)
+    for i, (trainer_id, first, last) in enumerate(personal_sessions, start=1):
+        print(f"{i}. {first} {last}")
+    choice = input("Choose a personal session: ")
+    if not choice.isdigit() or not 1 <= int(choice) <= len(personal_sessions):
+        print("Invalid choice.")
+        return
+    personal_session_id = personal_sessions[int(choice) - 1][0]
+
+    print("\n--- SELECT NEW ROOM ---")
+    rooms =  admin.get_rooms()
+    for i, (room_id, room_name) in enumerate(rooms, start=1):
+        print(f"{i}. {room_name}")
+    choice = input("Choose a room: ")
+    if not choice.isdigit() or not 1 <= int(choice) <= len(rooms):
+        print("Invalid choice.")
+        return
+    room_id = rooms[int(choice) - 1][0]
+
+    try:
+        session_id = admin.modify_personal_session_room_booking_ui(personal_session_id, room_id)
+        if session_id is not None:
+            print("Personal Session Room Booking successfully modified!")
+        else:
+            print("Personal Session Room Booking Modification Failed.")
+        return admin
+    except Exception as e:
+        print(f"Personal Session Room Booking Modification Error: {e}")
+        return None
 
 
 def dashboard_ui(member):
@@ -186,17 +390,25 @@ def dashboard_ui(member):
     print("\n--- CLASS HISTORY ---")
     print(f"Past classes attended: {dashboard['past_classes']}")
 
-    # Upcoming sessions
-    print("\n--- UPCOMING SESSIONS ---")
-    sessions = dashboard["upcoming_sessions"]
-    if sessions:
-        for name, date, start, end in sessions:
+    # Upcoming classes
+    print("\n--- UPCOMING CLASSES ---")
+    classes = dashboard["upcoming_classes"]
+    if classes:
+        for name, date, start, end in classes:
             print(f"{name} | {date} | {start} - {end}")
     else:
-        print("No upcoming sessions.")
+        print("No upcoming classes.")
+
+        # Upcoming sessions (This currently is set to show past sessions for debugging)
+    print("\n--- ALL SESSIONS ---")
+    sessions = dashboard["all_sessions"]
+    if sessions:
+        for firstname, lastname, date, start, end, status in sessions:
+            print(f"{status} | {firstname} {lastname} | {date} | {start} - {end}")
+    else:
+        print("No sessions.")
 
     print("\n======================================")
-
 
 if __name__ == "__main__":
     main()
