@@ -142,3 +142,9 @@ VALUES
 (8, 7),
 (9, 8),
 (10, 8);
+
+INSERT INTO Bill (MemberID, BillDate, Description, Total, AmountPaid, Status)
+VALUES
+(1, '2026-12-01', 'Personal Session; ', 80.00, 60.00, 'Partially Paid'),
+(2, '2026-12-02', 'Membership; ', 50.00, 0.00, 'Unpaid'),
+(3, '2026-12-03', 'Membership; ', 50.00, 50.00, 'Paid');

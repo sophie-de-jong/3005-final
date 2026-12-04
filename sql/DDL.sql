@@ -103,3 +103,13 @@ CREATE TABLE RegistersFor(
     FOREIGN KEY (ClassID) REFERENCES GroupClass (ClassID)
 );
 
+CREATE TABLE Bill(
+    BillID SERIAL PRIMARY KEY,
+    MemberID INT NOT NULL,
+    BillDate DATE DEFAULT CURRENT_DATE,
+    Description TEXT DEFAULT '',
+    Total NUMERIC(10,2) DEFAULT 0,
+    AmountPaid NUMERIC(10,2) DEFAULT 0,
+    Status TEXT DEFAULT 'Unpaid',
+    FOREIGN KEY (MemberID) REFERENCES Member (MemberID)
+);
