@@ -1,4 +1,4 @@
-
+from decimal import Decimal, InvalidOperation
 from connect import connection
 from member import Member
 from admin import Admin
@@ -68,7 +68,7 @@ def admin_menu(admin):
     while True:
         print("\n========== ADMIN MENU ==========")
         print("1. Define new Group Class Booking")
-        print("2. Modify Personal Session Room Booking")
+        print("2. Change a Room Booking")
         print("3. Billing")
         print("4. Logout")
 
@@ -76,11 +76,34 @@ def admin_menu(admin):
         if choice == "1":
             group_class_booking_ui(admin)
         if choice == "2":
-            modify_personal_session_room_booking_ui(admin)
+            modify_managed_booking_ui(admin)
         if choice == "3":
-            print("billing...")
+            billing_menu(admin)
         if choice == "4":
             return
+
+def billing_menu(admin):
+    while True:
+        print("\n========== BILLING MENU ==========")
+        print("1. Generate Bill")
+        print("2. Add Line Item")
+        print("3. Record Payment")
+        print("4. View Bills")
+        print("5. Back")
+
+        choice = input("\nChoose an option: ")
+        if choice == "1":
+            generate_bill_ui(admin)
+        elif choice == "2":
+            add_line_item_ui(admin)
+        elif choice == "3":
+            record_payment_ui(admin)
+        elif choice == "4":
+            view_bills_ui(admin)
+        elif choice == "5":
+            return
+        else:
+            print("Invalid choice. Try again.")
 
 def register_ui():
     print("\n--- MEMBER REGISTRATION ---")
@@ -312,32 +335,27 @@ def personal_session_booking_ui(member):
         print(f"Personal Session Booking Error: {e}")
         return None
 
-def modify_personal_session_room_booking_ui(admin):
+def modify_managed_booking_ui(admin):
 
-    print("\n========== MODIFY PERSONAL SESSION ROOM BOOKING FORM ==========")
+    print("\n========== MODIFY MANAGED BOOKING ==========")
 
-    print("\n--- SELECT MEMBER ---")
-    members =  admin.get_members()
-    for i, (trainer_id, first, last) in enumerate(members, start=1):
-        print(f"{i}. {first} {last}")
-    choice = input("Choose a member: ")
-    if not choice.isdigit() or not 1 <= int(choice) <= len(members):
+    print("\n--- SELECT BOOKING ---")
+    bookings =  admin.get_managed_bookings()
+    if not bookings:
+        print("No bookings to change.")
+        return
+
+    print("\n--- SELECT BOOKING ---")
+    for i, (booking_id, room_name, date, start, end) in enumerate(bookings, start=1):
+        print(f"{i}. {room_name} | {date} | {start} - {end}")
+    choice = input("Choose a booking: ")
+    if not choice.isdigit() or not 1 <= int(choice) <= len(bookings):
         print("Invalid choice.")
         return
-    member_id = members[int(choice) - 1][0]
-
-    print("\n--- SELECT PERSONAL SESSION ---")
-    personal_sessions =  admin.get_personal_sessions(member_id)
-    for i, (trainer_id, first, last) in enumerate(personal_sessions, start=1):
-        print(f"{i}. {first} {last}")
-    choice = input("Choose a personal session: ")
-    if not choice.isdigit() or not 1 <= int(choice) <= len(personal_sessions):
-        print("Invalid choice.")
-        return
-    personal_session_id = personal_sessions[int(choice) - 1][0]
+    booking_id = bookings[int(choice) - 1][0]
 
     print("\n--- SELECT NEW ROOM ---")
-    rooms =  admin.get_rooms()
+    rooms = admin.get_rooms()
     for i, (room_id, room_name) in enumerate(rooms, start=1):
         print(f"{i}. {room_name}")
     choice = input("Choose a room: ")
@@ -347,16 +365,116 @@ def modify_personal_session_room_booking_ui(admin):
     room_id = rooms[int(choice) - 1][0]
 
     try:
-        session_id = admin.modify_personal_session_room_booking_ui(personal_session_id, room_id)
-        if session_id is not None:
-            print("Personal Session Room Booking successfully modified!")
+        if admin.change_booking_room(booking_id, room_id) is not None:
+            print("Room booking successfully changed!")
         else:
-            print("Personal Session Room Booking Modification Failed.")
-        return admin
+            print("Room booking change failed.")
     except Exception as e:
-        print(f"Personal Session Room Booking Modification Error: {e}")
-        return None
+        print(f"Room booking change error: {e}")
 
+def generate_bill_ui(admin):
+    print("\n--- GENERATE BILL ---")
+    members = admin.get_members()
+    for i, (member_id, first, last) in enumerate(members, start=1):
+        print(f"{i}. {first} {last}")
+    choice = input("Choose a member: ")
+    if not choice.isdigit() or not 1 <= int(choice) <= len(members):
+        print("Invalid choice.")
+        return
+    member_id = members[int(choice) - 1][0]
+
+    try:
+        bill_id = admin.create_bill(member_id)
+        print(f"Bill #{bill_id} created. Use 'Add Line Item' to add charges.")
+    except Exception as e:
+        print(f"Could not create bill: {e}")
+
+def add_line_item_ui(admin):
+    print("\n--- ADD LINE ITEM ---")
+    
+    bills = admin.get_bills()
+    if not bills:
+        print("No bills found.")
+        return None
+    for i, (bill_id, first, last, bill_date, desc, total, paid, status) in enumerate(bills, start=1):
+        print(f"{i}. {bill_date} | {first} {last} | {desc} | ${paid}/${total} | {status}\n")
+    choice = input("Choose a bill: ")
+    if not choice.isdigit() or not 1 <= int(choice) <= len(bills):
+        print("Invalid choice.")
+        return None
+    
+    bill_id = bills[int(choice) - 1][0]
+    if bill_id is None:
+        return
+    
+    description = input("Description: ").strip()
+    if not description:
+        print("Description is required.")
+        return
+    
+    try:
+        amount = Decimal(input("Amount: "))
+    except InvalidOperation:
+        print("Invalid amount.")
+        return
+    if amount <= 0:
+        print("Amount must be greater than 0.")
+        return
+    if amount is None:
+        return
+
+    try:
+        if admin.add_line_item(bill_id, description, amount):
+            print("Line item added!")
+        else:
+            print("Could not add line item.")
+    except Exception as e:
+        print(f"Could not add line item: {e}")
+
+def record_payment_ui(admin):
+    print("\n--- RECORD PAYMENT ---")
+
+    bills = admin.get_bills()
+    if not bills:
+        print("No bills found.")
+        return None
+    for i, (bill_id, first, last, bill_date, desc, total, paid, status) in enumerate(bills, start=1):
+        print(f"{i}. {bill_date} | {first} {last} | {desc} | ${paid}/${total} | {status}")
+    choice = input("Choose a bill: ")
+    if not choice.isdigit() or not 1 <= int(choice) <= len(bills):
+        print("Invalid choice.")
+        return None
+    bill_id = bills[int(choice) - 1][0]
+
+    if bill_id is None:
+        return
+    try:
+        amount = Decimal(input("Amount: "))
+    except InvalidOperation:
+        print("Invalid amount.")
+        return
+    if amount <= 0:
+        print("Amount must be greater than 0.")
+        return
+    if amount is None:
+        return
+
+    try:
+        if admin.record_payment(bill_id, amount):
+            print("Payment recorded!")
+        else:
+            print("Payment rejected: it is more than the balance owing.")
+    except Exception as e:
+        print(f"Could not record payment: {e}")
+
+def view_bills_ui(admin):
+    print("\n--- VIEW ALL BILLS ---")
+    bills = admin.get_bills()
+    if not bills:
+        print("No bills found.")
+        return
+    for bill_id, first, last, bill_date, desc, total, paid, status in bills:
+        print(f"{bill_date} | {first} {last} | Bill#:{bill_id} \nDescription: {desc} \nPayment: ${paid} of ${total} paid | {status}\n")
 
 def dashboard_ui(member):
     print("\n========== MEMBER DASHBOARD ==========")
