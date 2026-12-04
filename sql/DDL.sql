@@ -38,6 +38,10 @@ CREATE TABLE PersonalSession(
     SessionID SERIAL UNIQUE PRIMARY KEY,
     MemberID INT,
     TrainerID INT,
+    SessionDate DATE,
+    StartTime TIME,
+    EndTime TIME,
+    Status TEXT DEFAULT 'Scheduled',
     FOREIGN KEY (MemberID) REFERENCES Member (MemberID),
     FOREIGN KEY (TrainerID) REFERENCES Trainer (TrainerID) 
 );
@@ -94,6 +98,7 @@ CREATE TABLE GroupClass(
 CREATE TABLE RegistersFor(
     MemberID INT,
     ClassID INT,
+    PRIMARY KEY (MemberID, ClassID),
     FOREIGN KEY (MemberID) REFERENCES Member (MemberID),
     FOREIGN KEY (ClassID) REFERENCES GroupClass (ClassID)
 );

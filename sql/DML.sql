@@ -45,20 +45,20 @@ VALUES
 (9, 'Body Weight (kg)', 60),
 (10, 'Running Distance (km)', 15);
 
-INSERT INTO PersonalSession (MemberID, TrainerID)
+INSERT INTO PersonalSession (MemberID, TrainerID, SessionDate, StartTime, EndTime, Status)
 VALUES
-(1, 1),
-(2, 2),
-(3, 1),
-(4, 3),
-(5, 2),
-(6, 4),
-(7, 3),
-(8, 1),
-(9, 4),
-(10, 2),
-(1, 3),
-(5, 1);
+(1, 1, '2026-12-01', '09:00', '10:00', 'Completed'),
+(2, 2, '2026-12-01', '13:00', '14:00', 'Completed'),
+(3, 1, '2026-12-01', '14:00', '15:00', 'Completed'),
+(4, 3, '2026-12-01', '15:00', '16:00', 'Completed'),
+(5, 2, '2026-12-02', '13:00', '14:00', 'Scheduled'),
+(6, 4, '2026-12-01', '08:00', '09:00', 'Completed'),
+(7, 3, '2026-12-02', '09:00', '10:00', 'Scheduled'),
+(8, 1, '2026-12-02', '10:00', '11:00', 'Scheduled'),
+(9, 4, '2026-12-02', '10:00', '11:00', 'Scheduled'),
+(10, 2, '2026-12-02', '15:00', '16:00', 'Cancelled'),
+(1, 3, '2026-12-02', '13:00', '14:00', 'Scheduled'),
+(5, 1, '2026-12-02', '14:00', '15:00', 'Scheduled');
 
 INSERT INTO TrainerAvailability (TrainerID, AvailabilityDate, StartTime, EndTime)
 VALUES

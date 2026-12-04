@@ -109,6 +109,123 @@ class Member:
             )
             return cursor.fetchall()
 
+    def get_available_classes(self):
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                SELECT ClassID, ClassName, ClassDate, StartTime, EndTime, Capacity
+                FROM GroupClass
+                WHERE ClassID NOT IN ( 
+                    SELECT ClassID FROM RegistersFor WHERE MemberID = %s
+                )
+                ORDER BY ClassDate, StartTime""",
+                (self.member_id,)
+            )
+            upcoming_sessions = cursor.fetchall()
+            
+        return upcoming_sessions
+
+    def add_class(self, class_id):
+        try:
+            with connection.cursor() as cursor:
+
+                cursor.execute("""
+                SELECT Capacity FROM GroupClass
+                WHERE ClassID = %s""", 
+                (class_id,))
+                capacity = cursor.fetchone()[0]
+                
+                cursor.execute("""
+                SELECT COUNT(*) FROM RegistersFor
+                WHERE ClassID = %s""",
+                (class_id,))
+                if cursor.fetchone()[0] >= capacity:
+                    connection.rollback()
+                    return "full"
+
+                cursor.execute("""
+                        INSERT INTO RegistersFor (MemberID, ClassID)
+                        VALUES (%s, %s)
+                        ON CONFLICT DO NOTHING""",
+                    (self.member_id, class_id)
+                ) 
+                added = cursor.rowcount
+            
+            connection.commit()
+            return "added" if added == 1 else "already_registered"
+        except Exception:
+            connection.rollback()
+            raise 
+
+    def add_personal_session_booking(self, trainer_id, date, start_time, end_time):
+        try:
+            with connection.cursor() as cursor:
+                #check if trainer has availability for this time
+                cursor.execute("""
+                    SELECT 1 FROM TrainerAvailability
+                    WHERE TrainerID = %s
+                    AND AvailabilityDate = %s
+                    AND StartTime <= %s
+                    AND EndTime >= %s""",
+                    (trainer_id, date, start_time, end_time))
+                if cursor.fetchone() is None:
+                    print("The trainer is has not set their availability for the time.")
+                    return None
+
+                #check if trainer is running a group class
+                cursor.execute("""
+                    SELECT 1 FROM GroupClass
+                    WHERE TrainerID = %s
+                    AND ClassDate = %s
+                    AND StartTime < %s
+                    AND EndTime > %s""",
+                    (trainer_id, date, end_time, start_time))
+                if cursor.fetchone() is not None:
+                    print("Trainer is running a group class at the time.")
+                    return None
+
+                #check if trainer is running a personal session
+                cursor.execute("""
+                    SELECT 1 FROM PersonalSession
+                    WHERE TrainerID = %s
+                    AND SessionDate = %s
+                    AND StartTime < %s
+                    AND EndTime > %s""",
+                    (trainer_id, date, end_time, start_time))
+                if cursor.fetchone() is not None:
+                    print("Trainer is running a personal session at the time.")
+                    return None          
+
+                cursor.execute("""
+                    INSERT INTO PersonalSession
+                    (MemberID, TrainerID, SessionDate, StartTime, EndTime)
+                    VALUES (%s, %s, %s, %s, %s)
+                    RETURNING SessionID""",
+                    (self.member_id, trainer_id, date, start_time, end_time)
+                )
+                session_id = cursor.fetchone()[0]
+
+            connection.commit()
+            return session_id
+        except Exception:
+            connection.rollback()
+            raise  
+
+    def get_trainers(self):
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                SELECT TrainerID, FirstName, LastName
+                FROM Trainer
+                ORDER BY TrainerID""")
+            return cursor.fetchall()
+
+    def get_rooms(self):
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                SELECT RoomID, RoomName
+                FROM Room
+                ORDER BY RoomID""")
+            return cursor.fetchall()
+
     def get_dashboard(self):
         with connection.cursor() as cursor:
             # Latest health metrics
@@ -152,11 +269,23 @@ class Member:
                 ORDER BY GC.ClassDate, GC.StartTime""", 
                 (self.member_id,)
             )
-            upcoming_sessions = cursor.fetchall()
+            upcoming_classes = cursor.fetchall()
+
+            # All registered personal sessions
+            cursor.execute("""
+                SELECT T.FirstName, T.LastName, PS.SessionDate, PS.StartTime, PS.EndTime, PS.Status
+                FROM PersonalSession PS
+                JOIN Trainer T ON T.TrainerID = PS.TrainerID
+                WHERE PS.MemberID = %s
+                ORDER BY PS.SessionDate, PS.StartTime""",
+                (self.member_id,))
+            
+            all_sessions = cursor.fetchall()
 
         return {
             "latest_metrics": latest_metrics,
             "goals": goals,
             "past_classes": past_classes,
-            "upcoming_sessions": upcoming_sessions
+            "upcoming_classes": upcoming_classes,
+            "all_sessions": all_sessions
         }
