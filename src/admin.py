@@ -7,7 +7,6 @@ class Admin:
         self.first_name = first_name
         self.last_name = last_name
 
-
     @staticmethod
     def login(first_name, last_name):
         with connection.cursor() as cursor:
@@ -25,7 +24,6 @@ class Admin:
         return Admin(admin_id, first_name, last_name)
 
     def add_group_class_booking(self, name, trainer_id, room_id, capacity, date, start_time, end_time):
-
         try:
             with connection.cursor() as cursor:
                 #check if trainer has availability for this time
@@ -96,7 +94,6 @@ class Admin:
                     (trainer_id, self.admin_id, name, date, start_time, end_time, capacity)
                 )
                 class_id = cursor.fetchone()[0]
-
 
             connection.commit()
             return class_id
@@ -198,7 +195,6 @@ class Admin:
                     WHERE BillID = %s""",
                     (description, amount, bill_id))
                 updated = cursor.rowcount
-                self._update_status(cursor, bill_id)
 
             connection.commit()
             return updated == 1
@@ -214,20 +210,11 @@ class Admin:
                     WHERE BillID = %s AND AmountPaid + %s <= Total""",
                     (amount, bill_id, amount))
                 updated = cursor.rowcount
-                self._update_status(cursor, bill_id)
             connection.commit()
             return updated == 1
         except Exception:
             connection.rollback()
             raise
-
-    def _update_status(self, cursor, bill_id):
-        cursor.execute("""
-            UPDATE Bill SET Status = CASE
-            WHEN AmountPaid >= Total AND Total > 0 THEN 'Paid'
-            WHEN AmountPaid > 0 THEN 'Partially Paid'
-            ELSE 'Unpaid' END
-            WHERE BillID = %s""", (bill_id,))
 
     def get_bills(self):
         with connection.cursor() as cursor:
@@ -237,4 +224,13 @@ class Admin:
                 FROM Bill B
                 JOIN Member m ON m.MemberID = B.MemberID
                 ORDER BY B.BillDate ASC, B.BillID ASC""")
+            return cursor.fetchall()
+
+    def get_members(self):
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                SELECT MemberID, FirstName, LastName
+                FROM Member
+                ORDER BY MemberID
+                """)
             return cursor.fetchall()

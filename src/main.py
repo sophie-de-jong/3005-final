@@ -186,11 +186,13 @@ def profile_ui(member):
 def goal_ui(member):
     print("\n--- ADD FITNESS GOAL ---")
     goal_type = input("Goal type (e.g. Target Weight): ")
-    target = float(input("Target value: "))
 
     try:
+        target = float(input("Target value: "))
         member.add_goal(goal_type, target)
         print("Fitness goal added successfully!")
+    except ValueError:
+        print("Invalid target value. Please enter a number.")
     except Exception as e:
         print(f"Could not add goal: {e}")
 
@@ -235,8 +237,8 @@ def group_class_registration_ui(member):
     classes = member.get_available_classes()
     
     if classes:
-        for i, (class_id, name, date, start, end, capacity) in enumerate(classes, start = 1):
-            print(f"{i}. {name} | {date} | {start} - {end} | Capacity: {capacity}")
+        for i, (class_id, name, date, start, end, capacity, enrolled, spots) in enumerate(classes, start = 1):
+            print(f"{i}. {name} | {date} | {start} - {end} | Capacity: {capacity} | Enrolled: {enrolled} | Spots left: {spots}")
 
         back_option = len(classes) + 1
         print(f"{back_option}. Return to Menu.")
@@ -290,10 +292,14 @@ def group_class_booking_ui(admin):
         return
     room_id = rooms[int(choice) - 1][0]
     
-    capacity = int(input("Capacity: "))
+    try:
+        capacity = int(input("Capacity: "))
+    except ValueError:
+        print("Invalid capacity. Please enter a whole number.")
+        return
     date = input("Date (YYYY-MM-DD): ")
-    start_time = input("Start Time: ")
-    end_time = input("End Time: ")
+    start_time = input("Start Time (24h): ")
+    end_time = input("End Time (24h): ")
 
     try:
         class_id = admin.add_group_class_booking(name, trainer_id, room_id, capacity, date, start_time, end_time)
@@ -321,8 +327,8 @@ def personal_session_booking_ui(member):
     trainer_id = trainers[int(choice) - 1][0]
     
     date = input("Date (YYYY-MM-DD): ")
-    start_time = input("Start Time: ")
-    end_time = input("End Time: ")
+    start_time = input("Start Time (24h): ")
+    end_time = input("End Time (24h): ")
 
     try:
         session_id = member.add_personal_session_booking(trainer_id, date, start_time, end_time)
@@ -397,7 +403,7 @@ def add_line_item_ui(admin):
         print("No bills found.")
         return None
     for i, (bill_id, first, last, bill_date, desc, total, paid, status) in enumerate(bills, start=1):
-        print(f"{i}. {bill_date} | {first} {last} | {desc} | ${paid}/${total} | {status}\n")
+        print(f"{i}. {bill_date} | {first} {last} | {desc} | ${paid}/${total} | {status}")
     choice = input("Choose a bill: ")
     if not choice.isdigit() or not 1 <= int(choice) <= len(bills):
         print("Invalid choice.")
@@ -474,7 +480,7 @@ def view_bills_ui(admin):
         print("No bills found.")
         return
     for bill_id, first, last, bill_date, desc, total, paid, status in bills:
-        print(f"{bill_date} | {first} {last} | Bill#:{bill_id} \nDescription: {desc} \nPayment: ${paid} of ${total} paid | {status}\n")
+        print(f"{bill_date} | {first} {last} | Bill#:{bill_id} \nLine Items: {desc} \nPayment: ${paid} of ${total} paid | {status}\n")
 
 def dashboard_ui(member):
     print("\n========== MEMBER DASHBOARD ==========")

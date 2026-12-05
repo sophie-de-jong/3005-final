@@ -112,8 +112,9 @@ class Member:
     def get_available_classes(self):
         with connection.cursor() as cursor:
             cursor.execute("""
-                SELECT ClassID, ClassName, ClassDate, StartTime, EndTime, Capacity
-                FROM GroupClass
+                SELECT ClassID, ClassName, ClassDate, StartTime, EndTime,
+                       Capacity, EnrolledCount, SpotsRemaining
+                FROM ClassEnrollmentSummary
                 WHERE ClassID NOT IN ( 
                     SELECT ClassID FROM RegistersFor WHERE MemberID = %s
                 )
@@ -129,16 +130,15 @@ class Member:
             with connection.cursor() as cursor:
 
                 cursor.execute("""
-                SELECT Capacity FROM GroupClass
+                SELECT Capacity, EnrolledCount FROM ClassEnrollmentSummary
                 WHERE ClassID = %s""", 
                 (class_id,))
-                capacity = cursor.fetchone()[0]
-                
-                cursor.execute("""
-                SELECT COUNT(*) FROM RegistersFor
-                WHERE ClassID = %s""",
-                (class_id,))
-                if cursor.fetchone()[0] >= capacity:
+                row = cursor.fetchone()
+                if row is None:
+                    connection.rollback()
+                    return "full"
+                capacity, enrolled = row
+                if enrolled >= capacity:
                     connection.rollback()
                     return "full"
 

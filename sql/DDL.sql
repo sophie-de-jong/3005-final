@@ -113,3 +113,52 @@ CREATE TABLE Bill(
     Status TEXT DEFAULT 'Unpaid',
     FOREIGN KEY (MemberID) REFERENCES Member (MemberID)
 );
+
+-- view
+CREATE VIEW ClassEnrollmentSummary AS
+SELECT
+    gc.ClassID,
+    gc.ClassName,
+    gc.ClassDate,
+    gc.StartTime,
+    gc.EndTime,
+    gc.Capacity,
+    t.FirstName || ' ' || t.LastName AS TrainerName,
+    a.FirstName || ' ' || a.LastName AS AdministratorName,
+    COUNT(rf.MemberID) AS EnrolledCount,
+    gc.Capacity - COUNT(rf.MemberID) AS SpotsRemaining
+FROM GroupClass gc
+    LEFT JOIN Trainer t ON t.TrainerID = gc.TrainerID
+    LEFT JOIN Administrator a ON a.AdministratorID = gc.AdministratorID
+    LEFT JOIN RegistersFor rf ON rf.ClassID = gc.ClassID
+GROUP BY gc.ClassID, gc.ClassName, gc.ClassDate, gc.StartTime, gc.EndTime,
+         gc.Capacity, t.FirstName, t.LastName, a.FirstName, a.LastName;
+
+-- index
+CREATE INDEX registersfor_classid_index 
+ON RegistersFor (ClassID);
+
+-- trigger function
+CREATE FUNCTION set_bill_status()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS
+$$
+BEGIN
+    IF NEW.AmountPaid >= NEW.Total AND NEW.Total > 0 THEN
+        NEW.Status := 'Paid';
+    ELSIF NEW.AmountPaid > 0 THEN
+        NEW.Status := 'Partially Paid';
+    ELSE
+        NEW.Status := 'Unpaid';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+-- trigger
+CREATE TRIGGER bill_status
+    BEFORE INSERT OR UPDATE OF Total, AmountPaid 
+    ON Bill
+    FOR EACH ROW
+    EXECUTE PROCEDURE set_bill_status();
