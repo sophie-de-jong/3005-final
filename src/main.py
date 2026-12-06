@@ -2,6 +2,8 @@ from decimal import Decimal, InvalidOperation
 from connect import connection
 from member import Member
 from admin import Admin
+from trainer import Trainer
+import datetime
 
 
 def main():
@@ -19,6 +21,8 @@ def main():
                     member_menu(user)
                 if type(user) is Admin:
                     admin_menu(user)
+                if type(user) is Trainer:
+                    trainer_menu(user)
             elif choice == "2":
                 member = register_ui()
                 if member:
@@ -41,7 +45,8 @@ def member_menu(member):
         print("5. View Health History")
         print("6. Register for Group Class" )
         print("7. Book a Personal Session")
-        print("8. Logout")
+        print("8. Reschedule a Personal Session")
+        print("9. Logout")
 
         choice = input("\nChoose an option: ")
         if choice == "1":
@@ -59,10 +64,79 @@ def member_menu(member):
         elif choice == "7":
             personal_session_booking_ui(member)
         elif choice == "8":
+            reschedule_session_ui(member)
+        elif choice == "9":
             print("Logging out...")
             break
         else:
             print("Invalid choice. Try again.")
+
+# The ui section for rescheduling a personal session from the member's perspective
+def reschedule_session_ui(member):
+    # Displaying the user's current sessions
+    print("====== Current Sessions ======")
+    sessions = member.get_personal_sessions()
+    print(" Session ID |    Trainer Name    | Trainer Surname |     Date     |   Start Time   | End Time   ")
+    for session in sessions:
+        print(f" {session[0]:^10} | {session[8]:^18} | {session[9]:^15} | {str(session[3]):^12} | {str(session[4]):^14} | {str(session[5])}")
+    # Get the session id for the session the user wants to update
+    try:
+        choice = int(input("Enter the id of the session you would like to update: "))
+    except Exception as e:
+        print(f"Error: {e}")
+        return None
+
+    try:
+        # removing the original session from the database so that a possible conflict with the desired timeslot doesn't arise
+        # Saving the details so that if something goes wrong with the rescheduling, we can just add the original booking back to the db
+        details = member.remove_session(choice)
+
+        # Displaying the possible trainers
+        print("\n--- SELECT TRAINER ---")
+        trainers =  member.get_trainers()
+        for i, (trainer_id, first, last) in enumerate(trainers, start=1):
+            print(f"{i}. {first} {last}")
+        choice = input("Choose a trainer: ")
+        if not choice.isdigit() or not 1 <= int(choice) <= len(trainers):
+            print("Invalid choice.")
+            return
+        # Displaying the selected trainer's availability
+        trainer_id = trainers[int(choice) - 1][0]
+        avails = member.get_trainer_availability(trainer_id)
+        print ("Current Availability")
+        print("       Date       |   Start Time   | End Time")
+        for avail in avails: 
+            print(f" {str(avail[2]):^16} | {str(avail[3]):^14} | {str(avail[4])}")
+        
+        try:
+            # Getting all the necessary date and time info for the resceduled session
+            date_string = input("Date (YYYY-MM-DD): ")
+            date = datetime.datetime.strptime(date_string, "%Y-%m-%d")
+            start_string = input("Start Time(HH:MM): ")
+            start_time = datetime.datetime.strptime(start_string, "%H:%M")
+            end_string = input("End Time (HH:MM): ")
+            end_time = datetime.datetime.strptime(end_string, "%H:%M")
+        except Exception as e:
+            print(f"Error: {e}")
+            # Putting the original session back into the db
+            member.add_personal_session_booking(details[2], details[3], details[4], details[5]) 
+            return None
+        # Creating the new session
+        session_id = member.add_personal_session_booking(trainer_id, date.date(), start_time.time(), end_time.time())
+
+        if not session_id:
+            print("Rescheduling unsuccessful.")
+            print(details)
+            # Putting the original session back into the db because something stopped the new one from being entered
+            member.add_personal_session_booking(details[2], details[3], details[4], details[5])
+
+
+    except Exception as e:
+        # Putting the original session back into the db because there was an error with rescheduling
+        member.add_personal_session_booking(details[2], details[3], details[4], details[5])
+        print(f"ERROR: {e}")
+
+
 
 def admin_menu(admin):
     while True:
@@ -105,6 +179,162 @@ def billing_menu(admin):
         else:
             print("Invalid choice. Try again.")
 
+# All the options for the trainers
+def trainer_menu(trainer):
+    while True:
+        print("\n========== TRAINER MENU ==========")
+        print("1. Set Availability")
+        print("2. Schedule View")
+        print("3. Member Lookup")
+        print("4. Logout")
+
+        # what to do based off the user selectiosn
+        choice = input("\nChoose an option: ")
+        if choice == "1":
+            set_availability_ui(trainer)
+        if choice == "2":
+            schedule_view_ui(trainer)
+        if choice == "3":
+            member_lookup_ui()
+        if choice == "4":
+            return
+
+# ui screen for setting the trainer's availability
+def set_availability_ui(trainer):
+    print("===== SET AVAILABILITY =====")
+    while True:
+        # Displaying current availabilities so that the user knows what to avoid
+        avails = trainer.get_availability()
+        print ("Current Availability")
+        print("       Date       |   Start Time   | End Time")
+        for avail in avails: 
+            print(f" {str(avail[2]):^16} | {str(avail[3]):^14} | {str(avail[4])}")
+
+        # Choice of recurring or individual timeslot
+        print("1. Set Recurring Weekly Timeslot")
+        print("2. Set Individual Time Interval")
+        print("3. Done")
+        choice = input("Choose an option: ")
+
+        # Recurring schedule
+        if choice == "1":
+            print("++++ SET RECURRING TIMESLOT")
+            try:
+                # Getting date and time info and checking to make sure that the entries are valid
+                day_string = input("Enter the first day of the recurring timeslot (yyyy-mm-dd): ")
+                day = datetime.datetime.strptime(day_string, "%Y-%m-%d")
+                if day < datetime.datetime.today():
+                    print("Date entered has already passed, canceling...")
+                    continue
+
+                start_string = input("Enter the availability start time (hh:mm): ")
+                start = datetime.datetime.strptime(start_string, "%H:%M")
+                if datetime.datetime.combine(day.date(), start.time()) < datetime.datetime.now():
+                    print("Date and time entered has already passed | Canaceling...")
+                    continue 
+
+                end_string = input("Enter the availability end time (hh:mm): ")
+                end = datetime.datetime.strptime(end_string, "%H:%M")
+                if end < start:
+                    print("End time is earlier than start time, canceling...")
+                    continue
+                # Number of times the timeslot will repeat
+                recurrences = int(input("Enter the number of weeks to repeat this timeslot: "))
+
+                # call the function that qill make the query
+                success = trainer.set_recurring_availability(day, start, end, recurrences)
+                if success:
+                    print("Availability set successfully")
+                else:
+                    print("Availabilty not set successfully")
+            except Exception as e:
+                print(f"Error: {e}| Canceling...")
+
+
+        # Individual timeslot option
+        if choice == "2":
+            print("++++ SET INDIVIDUAL TIMESLOT ++++")
+           
+            try:
+                # Getting date and time info and checking to make sure that the entries are valid
+                day_string = input("Enter the date (yyyy-mm-dd): ")
+                day = datetime.datetime.strptime(day_string, "%Y-%m-%d")
+                if day < datetime.datetime.today():
+                    print("Date entered has already passed, canceling...")
+                    continue
+
+                start_string = input("Enter the availability start time (hh:mm): ")
+                start = datetime.datetime.strptime(start_string, "%H:%M")
+                if datetime.datetime.combine(day.date(), start.time()) < datetime.datetime.now():
+                    print("Date and time entered has already passed | Canaceling...")
+                    continue 
+                end_string = input("Enter the availability end time (hh:mm): ")
+                end = datetime.datetime.strptime(end_string, "%H:%M")
+                if end < start:
+                    print("End time is earlier than start time, canceling...")
+                    continue
+
+                # call the function that qill make the query
+                success = trainer.set_individual_availability(day.date(), start.time(), end.time())
+                if success:
+                    print("Availability set successfully")
+                else:
+                    print("Availabilty not set successfully")
+                input("Click Enter to continue...")
+            except Exception as e:
+                print(f"Error: {e}| Canceling...")
+
+        # The exit option
+        if choice =="3":
+            break
+
+                                    
+# ui section for view the trainer's schedule
+def schedule_view_ui(trainer):
+    # Get the trainer's schedule
+    group_classes, personal_sessions = trainer.schedule_view()
+
+    # Displaying the classes the trainer will teach
+    if group_classes:
+        print("\n\n===== YOUR CLASSES =====")
+        print("       Class  Name       |     Date     |  Start Time  |   End Time   | Capacity ")
+        for gclass in group_classes:
+            print(f" {gclass[3]:^25} | {str(gclass[4]):12} | {str(gclass[5]):^12} | {str(gclass[6]):^12} | { gclass[7]}")
+    # Displaying the personal sessions the trainer will coach
+    if personal_sessions:
+        print("\n\n===== YOUR Sessions =====")
+        print(" Session ID |     Date     |  Start Time  |   End Time   |    Status    |    Member Name    | Member Surname ")
+        for session in personal_sessions:
+            print(f" {session[0][0]:^10} | {str(session[0][3]):12} | {str(session[0][4]):^12} | {str(session[0][5]):^12} | {str(session[0][6]):^12} | { session[1][0]:^17} | {session[1][1]}")
+ 
+
+    input("\n\n\nClick Enter to continue...")
+
+# Ui screen for the trainer when they want to look up a member's stats
+def member_lookup_ui():
+    print("==== MEMBER LOOKUP ====")
+    # get the member info
+    first = input("Enter Member's first name: ")
+    last = input("Enter Member's last name: ")
+
+    # function will query the db for the member
+    goals, metric = Trainer.member_lookup(first, last)
+
+    # Display the member's goals
+    if goals:
+        print("Goal # |        Goal Type        | Target Value")
+        for goal in goals:
+            print(f"{goal[0]:^7}|{goal[2]:^25}|{goal[3]}")
+
+    # display the member's latest metric
+    if metric:
+        print("\n\n\nHeight (cm) | Weight (kg) | Heart Rate (Bpm) | Blood Pressure | Date")
+        print(f"{metric[2]:^12}|{metric[3]:^13}|{metric[4]:^18}|{metric[5]:^16}|{metric[6]}")
+
+    # Nice little way of pausing the program for the user as they read the displayed info
+    input("\n\n\nClick Enter to continue...")
+
+
 def register_ui():
     print("\n--- MEMBER REGISTRATION ---")
     first = input("First name: ")
@@ -141,7 +371,7 @@ def login_ui():
 
 def member_login_ui():
     print("\n--- MEMBER LOGIN ---")
-    email = input("Email: ")
+    email = input("Email: ").strip()
     member = Member.login(email)
 
     if member:
@@ -151,14 +381,25 @@ def member_login_ui():
     print("\nInvalid email or password.")
     return None
 
+# Ui screen for trainer logins
 def trainer_login_ui():
     print("\n--- TRAINER LOGIN ---")
+    first = input("First name: ").strip()
+    last = input("Last name: ").strip()
+    # Get the trainer with the associated names 
+    trainer = Trainer.login(first, last)
+
+    if trainer:
+        print(f"\nWelcome back, {trainer.first_name}!")
+        return trainer
+
+    print("\nInvalid first name or last name.")
     return None
 
 def admin_login_ui():
     print("\n--- ADMIN LOGIN ---")
-    first = input("First name: ")
-    last = input("Last name: ")   
+    first = input("First name: ").strip()
+    last = input("Last name: ").strip()
     admin = Admin.login(first, last)
 
     if admin:
@@ -325,13 +566,22 @@ def personal_session_booking_ui(member):
         print("Invalid choice.")
         return
     trainer_id = trainers[int(choice) - 1][0]
-    
-    date = input("Date (YYYY-MM-DD): ")
-    start_time = input("Start Time (24h): ")
-    end_time = input("End Time (24h): ")
-
+    avails = member.get_trainer_availability(trainer_id)
+    print ("Current Availability")
+    print("       Date       |   Start Time   | End Time")
+    for avail in avails: 
+        print(f" {str(avail[2]):^16} | {str(avail[3]):^14} | {str(avail[4])}")
     try:
-        session_id = member.add_personal_session_booking(trainer_id, date, start_time, end_time)
+        date_string = input("Date (YYYY-MM-DD): ")
+        date = datetime.datetime.strptime(date_string, "%Y-%m-%d")
+        start_string = input("Start Time(HH:MM): ")
+        start_time = datetime.datetime.strptime(start_string, "%H:%M")
+        end_string = input("End Time (HH:MM): ")
+        end_time = datetime.datetime.strptime(end_string, "%H:%M")
+    except Exception as e:
+        print(f"Error: {e}")
+    try:
+        session_id = member.add_personal_session_booking(trainer_id, date.date(), start_time.time(), end_time.time())
         if session_id is not None:
             print("Personal Session successfully created!")
         else:
