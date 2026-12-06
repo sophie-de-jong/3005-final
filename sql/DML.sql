@@ -47,10 +47,10 @@ VALUES
 
 INSERT INTO PersonalSession (MemberID, TrainerID, SessionDate, StartTime, EndTime, Status)
 VALUES
-(1, 1, '2027-12-01', '09:00', '10:00', 'Completed'),
-(2, 2, '2027-12-01', '13:00', '14:00', 'Completed'),
-(3, 1, '2027-12-01', '14:00', '15:00', 'Completed'),
-(4, 3, '2027-12-01', '15:00', '16:00', 'Completed'),
+(1, 1, '2027-01-01', '09:00', '10:00', 'Completed'),
+(2, 2, '2027-01-01', '13:00', '14:00', 'Completed'),
+(3, 1, '2027-01-01', '14:00', '15:00', 'Completed'),
+(4, 3, '2027-01-01', '15:00', '16:00', 'Completed'),
 (5, 2, '2027-01-02', '13:00', '14:00', 'Scheduled'),
 (6, 4, '2027-01-01', '08:00', '09:00', 'Completed'),
 (7, 3, '2027-01-02', '09:00', '10:00', 'Scheduled'),
@@ -111,7 +111,7 @@ VALUES
 
 INSERT INTO GroupClass (TrainerID, AdministratorID, ClassName, ClassDate, StartTime, EndTime, Capacity)
 VALUES
-(1, 1, 'Morning HIIT', '2027-12-01', '08:00', '09:00', 20),
+(1, 1, 'Morning HIIT', '2027-01-01', '08:00', '09:00', 20),
 (2, 1, 'Yoga for Beginners', '2027-01-01', '10:00', '11:00', 15),
 (3, 2, 'Indoor Cycling', '2027-01-01', '12:00', '13:00', 25),
 (4, 2, 'Strength Training', '2027-01-01', '14:00', '15:00', 20),

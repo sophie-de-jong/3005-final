@@ -1,5 +1,3 @@
-# define the trainer class here!!!
-# you can look up python class syntax if you're ensure, but it's basically just `class Trainer:` followed by methods
 from connect import connection
 import datetime
 
@@ -31,48 +29,78 @@ class Trainer:
 
     # Function adds a row to the TrainerAvailability table
     def set_individual_availability(self, day, start, end):
+        # Normalize datetimes to a date and times so both UI and direct calls work
+        if isinstance(day, datetime.datetime):
+            day = day.date()
+        if isinstance(start, datetime.datetime):
+            start = start.time()
+        if isinstance(end, datetime.datetime):
+            end = end.time()
+        if start >= end:
+            print("ERROR: END TIME MUST BE AFTER START TIME")
+            return False
+
         with connection.cursor() as cursor:
             # Checking to see if there is an availability that is already set that may overlap with the new one
-            cursor.execute(f"""
+            cursor.execute("""
                 SELECT *
                 FROM TrainerAvailability
-                WHERE TrainerID = {self.trainer_id} AND AvailabilityDate = '{day}' AND ((StartTime <= '{start}' AND EndTime > '{start}') OR (StartTime < '{end}' AND EndTime >= '{end}'))
-            """)
+                WHERE TrainerID = %s
+                AND AvailabilityDate = %s
+                AND StartTime < %s AND EndTime > %s
+            """, (self.trainer_id, day, end, start))
             result = cursor.fetchone()
-            # If the previous query returned something, we know that the new timeslot will overlap witha aprevious one, so we exit
+            # An overlap means the new timeslot cannot be added
             if result:
                 print("ERROR: OVERLAPPING TIMESLOTS")
                 print(result)
                 return False
             # If we've gotten this far, then the schedule is all clear, and we can add a new availability for the trainer
-            cursor.execute(f"""
+            cursor.execute("""
                 INSERT INTO TrainerAvailability (TrainerID, AvailabilityDate, StartTime, EndTime)
-                Values ({self.trainer_id}, '{day}', '{start}','{end}')
-                """
+                VALUES (%s, %s, %s, %s)
+                """, (self.trainer_id, day, start, end)
             )
             connection.commit()
-            
+
             return True
 
     # A small helper function to get the all the trainer's availability timeslots
     def get_availability(self):
         with connection.cursor() as cursor:
-            cursor.execute(f"""
+            cursor.execute("""
                 SELECT *
                 FROM TrainerAvailability
-                WHERE TrainerID = {self.trainer_id}""")
+                WHERE TrainerID = %s
+                ORDER BY AvailabilityDate, StartTime""", (self.trainer_id,))
             return cursor.fetchall()
 
     # The logic for setting a recurring availability
     def set_recurring_availability(self, day, start, end, recurrences):
+        # Normalize datetimes to a date and times so both UI and direct calls work
+        if isinstance(day, datetime.datetime):
+            day = day.date()
+        if isinstance(start, datetime.datetime):
+            start = start.time()
+        if isinstance(end, datetime.datetime):
+            end = end.time()
+        if recurrences <= 0:
+            print("ERROR: NUMBER OF RECURRENCES MUST BE GREATER THAN 0")
+            return False
+        if start >= end:
+            print("ERROR: END TIME MUST BE AFTER START TIME")
+            return False
+
         with connection.cursor() as cursor:
-            # Similarily, this for loop is checking to make sure that there will be no overlapping of availabilities. It checks for every week that up until the number of recurrences is reached
+            # Check every week first so a partial schedule is never saved
             for i in range(recurrences):
-                cursor.execute(f"""
+                cursor.execute("""
                     SELECT *
                     FROM TrainerAvailability
-                    WHERE TrainerID = {self.trainer_id} AND AvailabilityDate = '{day + datetime.timedelta(days=(7 * i))}' AND ((StartTime <= '{start}' AND EndTime > '{start}') OR (StartTime < '{end}' AND EndTime >= '{end}'))
-                """)
+                    WHERE TrainerID = %s
+                    AND AvailabilityDate = %s
+                    AND StartTime < %s AND EndTime > %s
+                """, (self.trainer_id, day + datetime.timedelta(days=(7 * i)), end, start))
                 result = cursor.fetchone()
                 # If the query returns anything, then it means theres an overlap and we exit without adding anything to the db
                 if result:
@@ -81,15 +109,13 @@ class Trainer:
                     return False
             # If we've gotten this far, then we are clear and can add all the availability timeslots
             for i in range(recurrences):
-                cursor.execute(f"""
+                cursor.execute("""
                     INSERT INTO TrainerAvailability (TrainerID, AvailabilityDate, StartTime, EndTime)
-                    Values ({self.trainer_id}, '{day + datetime.timedelta(days=(7 * i))}', '{start}','{end}')
-                    """
-                )
+                    VALUES (%s, %s, %s, %s)
+                """, (self.trainer_id, day + datetime.timedelta(days=(7 * i)), start, end))
             connection.commit()
-            # Checks to see if the cursor added lines successfully
-            if cursor.rowcount():
-                return True
+
+        return True
 
     # The logic for displaying the trainer's schedule
     def schedule_view(self):
@@ -98,31 +124,31 @@ class Trainer:
             cursor.execute("""
                 SELECT * 
                 FROM GroupClass
-                WHERE trainerID = %s AND classDate > CURRENT_DATE
-                """, str(self.trainer_id))
+                WHERE trainerID = %s AND classDate >= CURRENT_DATE
+                """, (self.trainer_id,))
             group_classes = cursor.fetchall()
 
             # Getting the personal sessions that the trainer will be coaching
             cursor.execute("""
                 SELECT * 
                 FROM PersonalSession
-                WHERE trainerID = %s AND sessionDate > CURRENT_DATE""", str(self.trainer_id))
+                WHERE trainerID = %s AND sessionDate >= CURRENT_DATE""", (self.trainer_id,))
             personal_sessions = cursor.fetchall()
             sessions = []
             # Getting the names of the members for each personal session
             for session in personal_sessions:
-                cursor.execute(f"""
+                cursor.execute("""
                     SELECT FirstName, LastName
                     FROM Member
-                    WHERE memberID = {session[1]}""")
+                    WHERE memberID = %s""", (session[1],))
                 name = cursor.fetchone()
                 sessions.append((session, name))
             # return the list of classes and sessions
             return (group_classes, sessions)
 
     # The logic for looking up the stats of a member
+    @staticmethod
     def member_lookup(first_name, last_name):
-
         with connection.cursor() as cursor:
             # Get the Member's id
             cursor.execute("""
@@ -135,7 +161,7 @@ class Trainer:
 
             # given names didn't return a valid member
             if memberID is None:
-                print("Could not locate member: %s %s", (first_name, last_name))
+                print(f"Could not locate member: {first_name} {last_name}")
                 return (None, None)
 
             # get all the Member's fitness goals

@@ -156,7 +156,12 @@ class Member:
             connection.rollback()
             raise 
 
+    # Books a personal session after checking trainer availability and conflicts
     def add_personal_session_booking(self, trainer_id, date, start_time, end_time):
+        # A session must end after it starts
+        if end_time <= start_time:
+            print("End time must be after start time.")
+            return None
         try:
             with connection.cursor() as cursor:
                 #check if trainer has availability for this time
@@ -184,13 +189,13 @@ class Member:
                     return None
 
                 #check if trainer is running a personal session
-                cursor.execute(f"""
+                cursor.execute("""
                     SELECT 1 FROM PersonalSession
-                    WHERE TrainerID = {trainer_id}
-                    AND SessionDate = '{date}'
-                    AND (StartTime < '{start_time}' AND EndTime > '{start_time}' )
-                    OR (StartTime < '{end_time}' AND EndTime > '{end_time}')""",
-                )
+                    WHERE TrainerID = %s
+                    AND SessionDate = %s
+                    AND StartTime < %s
+                    AND EndTime > %s""",
+                    (trainer_id, date, end_time, start_time))
                 if cursor.fetchone() is not None:
                     print("Trainer is running a personal session at the time.")
                     return None          
@@ -210,9 +215,6 @@ class Member:
             connection.rollback()
             raise  
 
-    def reschedule_pt_session(self, id):
-        print()
-    
     def get_trainers(self):
         with connection.cursor() as cursor:
             cursor.execute("""
@@ -221,26 +223,29 @@ class Member:
                 ORDER BY TrainerID""")
             return cursor.fetchall()
 
+    # Gets all availability slots for a trainer
     def get_trainer_availability(self, trainer_id):
         with connection.cursor() as cursor:
-            cursor.execute(f"""
+            cursor.execute("""
                 SELECT *
                 FROM TrainerAvailability
-                WHERE TrainerID = {trainer_id}""")
+                WHERE TrainerID = %s
+                ORDER BY AvailabilityDate, StartTime""", (trainer_id,))
             return cursor.fetchall()
 
+    # Deletes one of this member's sessions and returns its old details
     def remove_session(self, session_id):
         with connection.cursor() as cursor:
-            cursor.execute(f"""
+            cursor.execute("""
                 SELECT *
                 FROM PersonalSession
-                WHERE memberID = {self.member_id} AND sessionID = {session_id}""")
+                WHERE memberID = %s AND sessionID = %s""", (self.member_id, session_id))
             result = cursor.fetchone()
             if not result:
                 return None
-            cursor.execute(f"""
+            cursor.execute("""
                 DELETE FROM PersonalSession
-                WHERE sessionID = {session_id}""")
+                WHERE sessionID = %s""", (session_id,))
             connection.commit()
             return result
         
@@ -317,14 +322,14 @@ class Member:
             "all_sessions": all_sessions
         }
 
+    # Gets every personal session for this member with trainer names
     def get_personal_sessions(self):
         with connection.cursor() as cursor:
-            cursor.execute(f"""
+            cursor.execute("""
                 SELECT *
-                FROM PersonalSession PS JOIN Trainer T ON T.TrainerID = PS.TrainerID 
-                WHERE MemberID = {self.member_id}
-                """)
+                FROM PersonalSession PS
+                JOIN Trainer T ON T.TrainerID = PS.TrainerID
+                WHERE PS.MemberID = %s
+                ORDER BY PS.SessionDate, PS.StartTime""", (self.member_id,))
 
             return cursor.fetchall()
-
-    # def update_personal_session(self, session_id)

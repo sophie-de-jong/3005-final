@@ -73,68 +73,84 @@ def member_menu(member):
 
 # The ui section for rescheduling a personal session from the member's perspective
 def reschedule_session_ui(member):
-    # Displaying the user's current sessions
+    # Displaying the user's upcoming scheduled sessions
     print("====== Current Sessions ======")
-    sessions = member.get_personal_sessions()
+    sessions = [session for session in member.get_personal_sessions()
+                if session[6] == "Scheduled" and session[3] >= datetime.date.today()]
+    if not sessions:
+        print("No upcoming scheduled sessions found.")
+        return
     print(" Session ID |    Trainer Name    | Trainer Surname |     Date     |   Start Time   | End Time   ")
     for session in sessions:
         print(f" {session[0]:^10} | {session[8]:^18} | {session[9]:^15} | {str(session[3]):^12} | {str(session[4]):^14} | {str(session[5])}")
-    # Get the session id for the session the user wants to update
+
+    # Get the id of the session the user wants to update
     try:
-        choice = int(input("Enter the id of the session you would like to update: "))
-    except Exception as e:
+        session_id = int(input("Enter the id of the session you would like to update: "))
+    except ValueError:
+        print("Invalid session id.")
+        return
+
+    # Make sure the id belongs to this member before doing anything
+    if session_id not in [session[0] for session in sessions]:
+        print("Session not found.")
+        return
+
+    # Displaying the possible trainers
+    print("\n--- SELECT TRAINER ---")
+    trainers = member.get_trainers()
+    for i, (trainer_id, first, last) in enumerate(trainers, start=1):
+        print(f"{i}. {first} {last}")
+    choice = input("Choose a trainer: ")
+    if not choice.isdigit() or not 1 <= int(choice) <= len(trainers):
+        print("Invalid choice.")
+        return
+    trainer_id = trainers[int(choice) - 1][0]
+
+    # Displaying the selected trainer's availability
+    avails = member.get_trainer_availability(trainer_id)
+    print("Current Availability")
+    print("       Date       |   Start Time   | End Time")
+    for avail in avails:
+        print(f" {str(avail[2]):^16} | {str(avail[3]):^14} | {str(avail[4])}")
+
+    # Getting and validating the new date and time info
+    try:
+        date = datetime.datetime.strptime(input("Date (YYYY-MM-DD): "), "%Y-%m-%d").date()
+        start_time = datetime.datetime.strptime(input("Start Time (HH:MM): "), "%H:%M").time()
+        end_time = datetime.datetime.strptime(input("End Time (HH:MM): "), "%H:%M").time()
+    except ValueError as e:
         print(f"Error: {e}")
-        return None
+        return
+    if end_time <= start_time:
+        print("End time must be after start time.")
+        return
+    if datetime.datetime.combine(date, start_time) < datetime.datetime.now():
+        print("Date and time cannot be in the past.")
+        return
 
+    # Remove the old session only once the new details are valid
+    details = member.remove_session(session_id)
+    if details is None:
+        print("Session not found.")
+        return
+
+    # Book the new session; if it fails, put the original session back
     try:
-        # removing the original session from the database so that a possible conflict with the desired timeslot doesn't arise
-        # Saving the details so that if something goes wrong with the rescheduling, we can just add the original booking back to the db
-        details = member.remove_session(choice)
-
-        # Displaying the possible trainers
-        print("\n--- SELECT TRAINER ---")
-        trainers =  member.get_trainers()
-        for i, (trainer_id, first, last) in enumerate(trainers, start=1):
-            print(f"{i}. {first} {last}")
-        choice = input("Choose a trainer: ")
-        if not choice.isdigit() or not 1 <= int(choice) <= len(trainers):
-            print("Invalid choice.")
-            return
-        # Displaying the selected trainer's availability
-        trainer_id = trainers[int(choice) - 1][0]
-        avails = member.get_trainer_availability(trainer_id)
-        print ("Current Availability")
-        print("       Date       |   Start Time   | End Time")
-        for avail in avails: 
-            print(f" {str(avail[2]):^16} | {str(avail[3]):^14} | {str(avail[4])}")
-        
-        try:
-            # Getting all the necessary date and time info for the resceduled session
-            date_string = input("Date (YYYY-MM-DD): ")
-            date = datetime.datetime.strptime(date_string, "%Y-%m-%d")
-            start_string = input("Start Time(HH:MM): ")
-            start_time = datetime.datetime.strptime(start_string, "%H:%M")
-            end_string = input("End Time (HH:MM): ")
-            end_time = datetime.datetime.strptime(end_string, "%H:%M")
-        except Exception as e:
-            print(f"Error: {e}")
-            # Putting the original session back into the db
-            member.add_personal_session_booking(details[2], details[3], details[4], details[5]) 
-            return None
-        # Creating the new session
-        session_id = member.add_personal_session_booking(trainer_id, date.date(), start_time.time(), end_time.time())
-
-        if not session_id:
-            print("Rescheduling unsuccessful.")
-            print(details)
-            # Putting the original session back into the db because something stopped the new one from being entered
-            member.add_personal_session_booking(details[2], details[3], details[4], details[5])
-
-
+        new_id = member.add_personal_session_booking(trainer_id, date, start_time, end_time)
     except Exception as e:
-        # Putting the original session back into the db because there was an error with rescheduling
-        member.add_personal_session_booking(details[2], details[3], details[4], details[5])
-        print(f"ERROR: {e}")
+        print(f"Rescheduling error: {e}")
+        new_id = None
+
+    if new_id is None:
+        restored = member.add_personal_session_booking(details[2], details[3], details[4], details[5])
+        if restored is None:
+            print("Rescheduling failed and the original session could not be restored.")
+        else:
+            print("Rescheduling unsuccessful. Original session restored.")
+        return
+
+    print(f"Session rescheduled successfully (new session id: {new_id}).")
 
 
 
@@ -192,12 +208,14 @@ def trainer_menu(trainer):
         choice = input("\nChoose an option: ")
         if choice == "1":
             set_availability_ui(trainer)
-        if choice == "2":
+        elif choice == "2":
             schedule_view_ui(trainer)
-        if choice == "3":
+        elif choice == "3":
             member_lookup_ui()
-        if choice == "4":
+        elif choice == "4":
             return
+        else:
+            print("Invalid choice. Try again.")
 
 # ui screen for setting the trainer's availability
 def set_availability_ui(trainer):
@@ -223,7 +241,7 @@ def set_availability_ui(trainer):
                 # Getting date and time info and checking to make sure that the entries are valid
                 day_string = input("Enter the first day of the recurring timeslot (yyyy-mm-dd): ")
                 day = datetime.datetime.strptime(day_string, "%Y-%m-%d")
-                if day < datetime.datetime.today():
+                if day.date() < datetime.date.today():
                     print("Date entered has already passed, canceling...")
                     continue
 
@@ -240,8 +258,11 @@ def set_availability_ui(trainer):
                     continue
                 # Number of times the timeslot will repeat
                 recurrences = int(input("Enter the number of weeks to repeat this timeslot: "))
+                if recurrences <= 0:
+                    print("Number of weeks must be greater than 0, canceling...")
+                    continue
 
-                # call the function that qill make the query
+                # call the function that will make the query
                 success = trainer.set_recurring_availability(day, start, end, recurrences)
                 if success:
                     print("Availability set successfully")
@@ -252,14 +273,14 @@ def set_availability_ui(trainer):
 
 
         # Individual timeslot option
-        if choice == "2":
+        elif choice == "2":
             print("++++ SET INDIVIDUAL TIMESLOT ++++")
            
             try:
                 # Getting date and time info and checking to make sure that the entries are valid
                 day_string = input("Enter the date (yyyy-mm-dd): ")
                 day = datetime.datetime.strptime(day_string, "%Y-%m-%d")
-                if day < datetime.datetime.today():
+                if day.date() < datetime.date.today():
                     print("Date entered has already passed, canceling...")
                     continue
 
@@ -285,8 +306,10 @@ def set_availability_ui(trainer):
                 print(f"Error: {e}| Canceling...")
 
         # The exit option
-        if choice =="3":
+        elif choice == "3":
             break
+        else:
+            print("Invalid choice. Try again.")
 
                                     
 # ui section for view the trainer's schedule
@@ -553,6 +576,7 @@ def group_class_booking_ui(admin):
         print(f"Group Class Booking Error: {e}")
         return None
 
+# UI for booking a new personal session
 def personal_session_booking_ui(member):
 
     print("\n========== PERSONAL SESSION BOOKING FORM ==========")
@@ -571,6 +595,7 @@ def personal_session_booking_ui(member):
     print("       Date       |   Start Time   | End Time")
     for avail in avails: 
         print(f" {str(avail[2]):^16} | {str(avail[3]):^14} | {str(avail[4])}")
+    # Getting and validating the requested date and time
     try:
         date_string = input("Date (YYYY-MM-DD): ")
         date = datetime.datetime.strptime(date_string, "%Y-%m-%d")
@@ -580,6 +605,13 @@ def personal_session_booking_ui(member):
         end_time = datetime.datetime.strptime(end_string, "%H:%M")
     except Exception as e:
         print(f"Error: {e}")
+        return
+    if end_time <= start_time:
+        print("End time must be after start time.")
+        return
+    if datetime.datetime.combine(date.date(), start_time.time()) < datetime.datetime.now():
+        print("Date and time cannot be in the past.")
+        return
     try:
         session_id = member.add_personal_session_booking(trainer_id, date.date(), start_time.time(), end_time.time())
         if session_id is not None:
@@ -596,7 +628,7 @@ def modify_managed_booking_ui(admin):
     print("\n========== MODIFY MANAGED BOOKING ==========")
 
     print("\n--- SELECT BOOKING ---")
-    bookings =  admin.get_managed_bookings()
+    bookings = admin.get_managed_bookings()
     if not bookings:
         print("No bookings to change.")
         return
